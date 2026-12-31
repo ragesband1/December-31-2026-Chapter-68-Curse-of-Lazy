@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>“ ” — Curse of Lazy (3D RPG)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #070812;
+      color: #f8fafc;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .glass {
+      background: rgba(10, 14, 28, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px;
+    }
+    .glass-strong {
+      background: rgba(7, 10, 22, 0.92);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      border-radius: 18px;
+    }
+    .btn-game {
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .btn-game:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-game:active { transform: translateY(1px) scale(0.98); }
+    .dmg-float {
+      position: fixed;
+      pointer-events: none;
+      font-weight: 900;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+      animation: floatUp 0.95s ease-out forwards;
+      z-index: 60;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); }
+      30% { opacity: 1; transform: translate(-50%, -22px) scale(1.18); }
+      100% { opacity: 0; transform: translate(-50%, -68px) scale(0.95); }
+    }
+    .shockwave-ring {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 40px;
+      height: 40px;
+      margin-left: -20px;
+      margin-top: -20px;
+      border-radius: 9999px;
+      border: 4px solid rgba(56, 189, 248, 0.95);
+      box-shadow: 0 0 36px rgba(56, 189, 248, 0.8), inset 0 0 24px rgba(168, 85, 247, 0.7);
+      pointer-events: none;
+      animation: shockExpand 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      z-index: 45;
+    }
+    @keyframes shockExpand {
+      0% { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(14); opacity: 0; }
+    }
+    /* Custom thin scrollbar for modals */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.55); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <!-- Main 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Crosshair / Center Reticle -->
+  <div id="reticle" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 opacity-70">
+    <div class="w-5 h-5 rounded-full border border-cyan-300/70 flex items-center justify-center">
+      <div class="w-1 h-1 rounded-full bg-fuchsia-400"></div>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div class="fixed top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none z-30">
+    <!-- Left: Player Vitals & Title -->
+    <div class="glass p-3 w-full sm:w-80 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div>
+          <div class="text-[11px] uppercase tracking-widest text-fuchsia-300 font-bold">Title: “ &nbsp;&nbsp;&nbsp; ”</div>
+          <div class="text-sm font-extrabold text-white leading-tight">Curse of Lazy <span class="text-xs font-normal text-slate-400">Ch. 68</span></div>
+        </div>
+        <span id="hud-mode-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-500/30 border border-indigo-400/50 text-indigo-200">ACTION</span>
+      </div>
+      <div class="flex items-center justify-between text-xs text-slate-300 mb-1">
+        <span id="hud-class-level" class="font-semibold text-cyan-300">Wingo • Lv.1 Wakeful Vanguard</span>
+        <span id="hud-score" class="text-amber-300 font-bold">Score: 0</span>
+      </div>
+      <!-- HP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[10px] text-slate-300"><span>HP (Blood Flow)</span><span id="hud-hp-text">240/240</span></div>
+        <div class="h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700/70">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+      <!-- MP & Energy -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <div class="flex justify-between text-[10px] text-sky-300"><span>MP</span><span id="hud-mp-text">100/100</span></div>
+          <div class="h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700/70">
+            <div id="hud-mp-bar" class="h-full bg-sky-400 transition-all duration-150" style="width:100%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] text-emerald-300"><span>Sleep Energy</span><span id="hud-en-text">100/100</span></div>
+          <div class="h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700/70">
+            <div id="hud-en-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width:100%"></div>
+          </div>
+        </div>
+      </div>
+      <!-- XP -->
+      <div class="mt-1.5">
+        <div class="flex justify-between text-[10px] text-purple-300"><span>XP (SP: <span id="hud-sp">1</span>)</span><span id="hud-xp-text">0/100</span></div>
+        <div class="h-1.5 bg-slate-900 rounded-full overflow-hidden">
+          <div id="hud-xp-bar" class="h-full bg-purple-400 transition-all duration-150" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Wave / Boss Banner -->
+    <div class="glass px-4 py-2 text-center pointer-events-auto hidden md:block">
+      <div class="text-xs font-bold tracking-wider uppercase text-amber-300">
+        Level <span id="hud-level-cap">1</span> / 100 • <span id="hud-endless-tag" class="text-fuchsia-300">Standard</span>
+      </div>
+      <div id="hud-wave-info" class="text-[11px] text-slate-300">Enemies Alive: 0 • Bosses Slain: 0</div>
+      <div id="boss-hp-wrap" class="mt-1.5 w-64 hidden">
+        <div class="flex justify-between text-[10px] font-bold text-fuchsia-200">
+          <span>BOSS: FAIRY GODMOTHER LAZINA</span>
+          <span id="boss-hp-text">1000/1000</span>
+        </div>
+        <div class="h-2.5 bg-slate-950 rounded-full overflow-hidden border border-fuchsia-500/50">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-fuchsia-600 via-purple-500 to-rose-500 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Mini-map & Quick Toggles -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="glass p-2 flex items-center gap-2">
+        <canvas id="minimap" width="116" height="116" class="rounded-lg bg-slate-950/90 border border-slate-700/80"></canvas>
+        <div class="flex flex-col gap-1 text-[11px]">
+          <button id="btn-cam" class="btn-game px-2.5 py-1.5 bg-slate-800/90 border border-slate-600 text-cyan-200 font-semibold">Cam: 3rd (V)</button>
+          <button id="btn-combat-mode" class="btn-game px-2.5 py-1.5 bg-indigo-900/80 border border-indigo-500/60 text-indigo-200 font-semibold">Turn-Based</button>
+          <button id="btn-voice" class="btn-game px-2.5 py-1.5 bg-fuchsia-900/80 border border-fuchsia-500/60 text-fuchsia-200 font-semibold">Voice: ON</button>
+          <button id="btn-audio" class="btn-game px-2.5 py-1.5 bg-emerald-900/80 border border-emerald-500/60 text-emerald-200 font-semibold">SFX: ON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Left Quest & Subtitle Log -->
+  <div class="fixed left-3 bottom-24 w-72 max-w-[85vw] space-y-2 pointer-events-none z-20 hidden sm:block">
+    <div class="glass p-2.5 text-xs pointer-events-auto">
+      <div class="font-bold text-amber-300 mb-1 flex items-center justify-between">
+        <span>Quests</span>
+        <span class="text-[10px] text-slate-400">[R] Talk NPC</span>
+      </div>
+      <div id="quest-list" class="space-y-1 text-[11px] text-slate-200"></div>
+    </div>
+    <div id="voice-caption" class="glass p-2.5 text-[11px] text-fuchsia-200 border-fuchsia-500/40 hidden"></div>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-2 z-30 w-full max-w-4xl">
+    <button id="act-attack" class="btn-game glass px-3 py-2 text-xs font-bold text-rose-200 border-rose-500/40">LMB/J Combo</button>
+    <button id="act-shockwave" class="btn-game glass px-3 py-2 text-xs font-bold text-cyan-200 border-cyan-400/60 relative overflow-hidden">
+      SPACE Shockwave <span id="cd-shock" class="text-cyan-400 ml-1">READY</span>
+    </button>
+    <button id="act-q" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-amber-200">Q Wake Slash</button>
+    <button id="act-e" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-emerald-200">E Power Nap</button>
+    <button id="act-r" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-indigo-200">R Interact</button>
+    <button id="open-inv" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-slate-100">Inventory</button>
+    <button id="open-skills" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-purple-200">Skills</button>
+    <button id="open-rig" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-fuchsia-200">3D Rig & Class</button>
+    <button id="open-scores" class="btn-game glass px-2.5 py-2 text-xs font-semibold text-yellow-200">Highscores</button>
+  </div>
+
+  <!-- Victory / Boss / Wave Dialog Box (Non-blocking outside click in Endless!) -->
+  <div id="victory-dialog" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/45">
+    <div id="victory-card" class="glass-strong max-w-md w-full p-6 text-center space-y-4">
+      <div id="dialog-badge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/50">
+        Boss Defeated!
+      </div>
+      <h2 id="dialog-title" class="text-2xl font-black text-white">Curse of Lazy Shaken!</h2>
+      <p id="dialog-body" class="text-sm text-slate-300 leading-relaxed">
+        Lazina's curse cracked! More enemies are awakening with stronger HP. Choose Endless Game for continuous non-stop battle or advance to the Next Level.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+        <button id="btn-endless" class="btn-game px-4 py-2.5 bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white font-bold text-sm shadow-lg">
+          Endless Game (Non-Stop)
+        </button>
+        <button id="btn-next-level" class="btn-game px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-sm shadow-lg">
+          Next Level
+        </button>
+      </div>
+      <div class="text-[11px] text-slate-400">
+        Tip: Clicking outside this box keeps combat running in Endless Mode.
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal Backdrop -->
+  <div id="modal-backdrop" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70">
+    <div class="glass-strong max-w-2xl w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-700/70 pb-3">
+        <h3 id="modal-title" class="text-lg font-extrabold text-white">Menu</h3>
+        <button id="modal-close" class="btn-game px-3 py-1 bg-slate-800 text-slate-200 text-xs font-bold">Close</button>
+      </div>
+      <div id="modal-body" class="text-sm text-slate-200 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 glass px-4 py-2 text-xs font-bold text-amber-200 border-amber-400/50 hidden"></div>
+
+  <!-- Three.js CDN with graceful fallback -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    // =========================================================================
+    // 1. PERSISTENT HIGHSCORES (NEVER DELETED ON LEVEL 100 RESET)
+    // =========================================================================
+    const SCORE_KEY = "curse_of_lazy_highscores_v1";
+    function loadHighscores() {
+      try {
+        const raw = localStorage.getItem(SCORE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    function recordHighscore(entry) {
+      try {
+        const list = loadHighscores();
+        list.push(entry);
+        list.sort((a, b) => b.score - a.score || b.level - a.level);
+        const trimmed = list.slice(0, 25);
+        localStorage.setItem(SCORE_KEY, JSON.stringify(trimmed));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    // =========================================================================
+    // 2. AUDIO ENGINE (Web Audio API SFX + Ambient Synth + SpeechSynthesis)
+    // =========================================================================
+    const AudioEngine = {
+      ctx: null,
+      enabled: true,
+      voiceEnabled: true,
+      bgmTimer: null,
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.startBGM();
+      },
+      tone(freq, dur, type = "sine", vol = 0.08, slideTo = null) {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        } catch (e) {}
+      },
+      shockwaveBoom() {
+        this.tone(160, 0.45, "sawtooth", 0.16, 36);
+        this.tone(95, 0.6, "sine", 0.2, 28);
+      },
+      hit() {
+        this.tone(240, 0.12, "triangle", 0.11, 75);
+      },
+      footstep(surface = "stone") {
+        const f = surface === "grass" ? 115 : surface === "wood" ? 165 : 140;
+        this.tone(f, 0.055, "triangle", 0.045, f * 0.6);
+      },
+      levelUp() {
+        [440, 554.37, 659.25, 880].forEach((n, i) => {
+          setTimeout(() => this.tone(n, 0.24, "triangle", 0.09), i * 85);
+        });
+      },
+      startBGM() {
+        if (this.bgmTimer) clearInterval(this.bgmTimer);
+        const notes = [110, 130.81, 146.83, 164.81, 130.81, 98];
+        let step = 0;
+        this.bgmTimer = setInterval(() => {
+          if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+          const n = notes[step % notes.length];
+          this.tone(n, 0.55, "sine", 0.022);
+          step++;
+        }, 700);
+      },
+      speak(speaker, text, style = "wingo") {
+        const cap = document.getElementById("voice-caption");
+        if (cap) {
+          cap.textContent = `${speaker}: "${text}"`;
+          cap.classList.remove("hidden");
+          clearTimeout(cap._t);
+          cap._t = setTimeout(() => cap.classList.add("hidden"), 4800);
+        }
+        if (!this.voiceEnabled || !("speechSynthesis" in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          const voices = window.speechSynthesis.getVoices() || [];
+          // Mixed Asian/English-accented preference + Dr. Doom deep authority modulation
+          const asianVoice = voices.find(v => /fil|ph|ja|ko|zh|en-GB|en-IN|en-SG/i.test(v.lang + v.name));
+          if (asianVoice) u.voice = asianVoice;
+          if (style === "lazina") {
+            // Dr. Doom-inspired resonant low pitch + regal cadence
+            u.pitch = 0.58;
+            u.rate = 0.88;
+            u.volume = 0.95;
+          } else if (style === "parent") {
+            u.pitch = 0.85;
+            u.rate = 0.96;
+          } else {
+            u.pitch = 1.18;
+            u.rate = 1.06;
+          }
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    };
+
+    // =========================================================================
+    // 3. GAME STATE, CLASSES, ITEMS, SKILL TREE, QUESTS
+    // =========================================================================
+    const CLASSES = {
+      vanguard: { name: "Wakeful Vanguard", hp: 260, mp: 90, atk: 34, def: 18, spd: 9.5, color: 0x38bdf8 },
+      scholar:  { name: "Chronos Scholar",  hp: 200, mp: 160, atk: 42, def: 12, spd: 10.2, color: 0xc084fc },
+      monk:     { name: "Dawn Monk",        hp: 235, mp: 120, atk: 38, def: 16, spd: 11.4, color: 0x34d399 }
+    };
+
+    const state = {
+      classKey: "vanguard",
+      level: 1,
+      xp: 0,
+      xpToNext: 100,
+      sp: 1,
+      score: 0,
+      bossesSlain: 0,
+      enemiesSlain: 0,
+      endless: false,
+      turnBased: false,
+      turnBusy: false,
+      cameraMode: "third", // "third" | "first"
+      hp: 260, maxHp: 260,
+      mp: 90, maxMp: 90,
+      energy: 100, maxEnergy: 100,
+      baseAtk: 34, baseDef: 18, speed: 9.5,
+      comboStep: 0,
+      lastAttackTime: 0,
+      shockwaveCooldown: 0,
+      shockwaveMaxCd: 4.5,
+      skillQCd: 0,
+      skillECd: 0,
+      hitstop: 0,
+      screenShake: 0,
+      skills: {
+        sleepDiscipline: 0, // +DEF & max HP
+        shockwaveMastery: 0, // +Shockwave DMG & radius
+        twistReflex: 0,     // +ATK & combo speed
+        bloodFlow: 0        // +Regen & max MP
+      },
+      inventory: [
+        { id: "coffee", name: "Coffee Flask", qty: 3, type: "heal", desc: "+90 HP & +35 Sleep Energy" },
+        { id: "alarm", name: "Alarm Charm", qty: 1, type: "equip", slot: "charm", atk: 8, def: 4, desc: "Equip: +8 ATK, +4 DEF" },
+        { id: "blade", name: "Notebook Blade", qty: 1, type: "equip", slot: "weapon", atk: 12, def: 0, desc: "Equip: +12 ATK" },
+        { id: "armor", name: "Clockwork Armor", qty: 1, type: "equip", slot: "armor", atk: 0, def: 12, desc: "Equip: +12 DEF" }
+      ],
+      equipped: { weapon: "blade", armor: "armor", charm: "alarm" },
+      quests: [
+        { id: "main", title: "Break Lazina's Curse", progress: 0, target: 1, done: false, kind: "boss" },
+        { id: "wisps", title: "Defeat 10 Sloth Wisps", progress: 0, target: 10, done: false, kind: "enemy" },
+        { id: "sleep", title: "8-Hour Sleep Pledge (Use E)", progress: 0, target: 3, done: false, kind: "nap" }
+      ],
+      dialogOpen: false
+    };
+
+    function getTotalStats() {
+      let bonusAtk = 0, bonusDef = 0;
+      for (const slot of ["weapon", "armor", "charm"]) {
+        const id = state.equipped[slot];
+        const item = state.inventory.find(i => i.id === id);
+        if (item) {
+          bonusAtk += item.atk || 0;
+          bonusDef += item.def || 0;
+        }
+      }
+      bonusAtk += state.skills.twistReflex * 7;
+      bonusDef += state.skills.sleepDiscipline * 5;
+      return {
+        atk: state.baseAtk + bonusAtk,
+        def: state.baseDef + bonusDef
+      };
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 2800);
+    }
+
+    function spawnDamageNumber(worldPos, amount, color = "#fde047", label = "") {
+      if (!camera || !renderer) return;
+      const v = worldPos.clone().project(camera);
+      if (v.z > 1) return;
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const div = document.createElement("div");
+      div.className = "dmg-float text-base sm:text-lg";
+      div.style.left = x + "px";
+      div.style.top = y + "px";
+      div.style.color = color;
+      div.textContent = label ? `${label} ${amount}` : `${amount}`;
+      document.body.appendChild(div);
+      setTimeout(() => div.remove(), 960);
+    }
+
+    function triggerShockwaveEffect() {
+      const ring = document.createElement("div");
+      ring.className = "shockwave-ring";
+      document.body.appendChild(ring);
+      setTimeout(() => ring.remove(), 580);
+    }
+
+    // =========================================================================
+    // 4. THREE.JS SCENE, ENVIRONMENT & ARTICULATED HUMANOID RIG BUILDER
+    // =========================================================================
+    const canvas = document.getElementById("game-canvas");
+    let scene, camera, renderer;
+    let playerRig, lazinaRig, ringoRig, wengaRig;
+    const enemies = [];
+    const obstacles = [];
+    const particles = [];
+
+    const hasThree = typeof window.THREE !== "undefined";
+    if (hasThree) {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090c1c);
+      scene.fog = new THREE.FogExp2(0x090c1c, 0.014);
+
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 240);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      // Lighting (SSS-inspired warm rim + cool moonlight + Lazina aura)
+      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 0.85);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xfff1f2, 1.35);
+      dirLight.position.set(28, 44, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      scene.add(dirLight);
+
+      const rimLight = new THREE.PointLight(0xc084fc, 2.2, 48);
+      rimLight.position.set(0, 10, -24);
+      scene.add(rimLight);
+
+      // Terrain Height Function (stairs, mounds, uneven courtyard)
+      window.getTerrainHeight = function (x, z) {
+        const dist = Math.hypot(x, z);
+        const mound = Math.sin(x * 0.12) * Math.cos(z * 0.12) * 0.65;
+        const arenaStep = dist > 26 && dist < 32 ? 1.1 : dist >= 32 ? 1.8 : 0;
+        return Math.max(0, mound * 0.45 + arenaStep);
+      };
+
+      // Ground Mesh
+      const groundGeo = new THREE.PlaneGeometry(140, 140, 64, 64);
+      groundGeo.rotateX(-Math.PI / 2);
+      const pos = groundGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        pos.setY(i, window.getTerrainHeight(vx, vz));
+      }
+      groundGeo.computeVertexNormals();
+      const groundMat = new THREE.MeshStandardMaterial({
+        color: 0x1b2238,
+        roughness: 0.85,
+        metalness: 0.15
+      });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Glowing Rune Ring (Ultraviolet School Courtyard)
+      const runeGeo = new THREE.RingGeometry(11.5, 12.2, 48);
+      runeGeo.rotateX(-Math.PI / 2);
+      const runeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
+      const rune = new THREE.Mesh(runeGeo, runeMat);
+      rune.position.y = 0.08;
+      scene.add(rune);
+
+      // Pillars & Messy School Corners
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+      const coords = [
+        [-16, -16], [16, -16], [-16, 16], [16, 16],
+        [-28, 0], [28, 0], [0, -34]
+      ];
+      coords.forEach(([px, pz]) => {
+        const h = 7.5;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 2.2), pillarMat);
+        m.position.set(px, window.getTerrainHeight(px, pz) + h / 2, pz);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        scene.add(m);
+        obstacles.push({ x: px, z: pz, r: 1.5 });
+      });
+
+      // Helper to add a bone-like joint group
+      function makePart(geo, mat, posArr, parent) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(posArr[0], posArr[1], posArr[2]);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      /**
+       * Articulated 3D Humanoid Rig matching the 7+1 anatomical hierarchy:
+       * 0. Head, Cranium & Facial Rig (Head, Jaw, LeftEye, RightEye, SSS-warm skin)
+       * 1. Neck & Clavicles (Neck, LeftShoulder, RightShoulder auto-lift)
+       * 2. Thorax, Ribcage & Abdomen (Spine, Chest, UpperChest)
+       * 3. Pelvis / Hips (root transform, Center of Mass)
+       * 4. Arms + Twist Bones (UpperArm, UpperArmTwist, LowerArm, ForearmTwist)
+       * 5. Hands & 15 Phalanges (Hand + 3-segment fingers)
+       * 6. Thighs, Knees & Shins (UpperLeg, LowerLeg hinge limits)
+       * 7. Ankles, Feet & Toes (Foot, Toes ground-snap)
+       */
+      function createHumanoidRig(opts) {
+        const skinMat = new THREE.MeshStandardMaterial({
+          color: opts.skinColor || 0xf3c6a5,
+          roughness: 0.55,
+          emissive: opts.sssColor || 0x3b0764,
+          emissiveIntensity: 0.14
+        });
+        const suitMat = new THREE.MeshStandardMaterial({
+          color: opts.suitColor || 0x2563eb,
+          roughness: 0.45,
+          metalness: 0.25
+        });
+        const accentMat = new THREE.MeshStandardMaterial({
+          color: opts.accentColor || 0x38bdf8,
+          roughness: 0.3,
+          metalness: 0.5
+        });
+
+        const root = new THREE.Group();
+        const hips = new THREE.Group();
+        hips.position.y = 1.05;
+        root.add(hips);
+        makePart(new THREE.BoxGeometry(0.55, 0.24, 0.36), suitMat, [0, 0, 0], hips);
+
+        // Spine segments
+        const spine = new THREE.Group(); spine.position.y = 0.16; hips.add(spine);
+        makePart(new THREE.CylinderGeometry(0.24, 0.22, 0.26, 10), suitMat, [0, 0.12, 0], spine);
+
+        const chest = new THREE.Group(); chest.position.y = 0.26; spine.add(chest);
+        makePart(new THREE.BoxGeometry(0.64, 0.32, 0.38), suitMat, [0, 0.16, 0], chest);
+
+        const upperChest = new THREE.Group(); upperChest.position.y = 0.32; chest.add(upperChest);
+        makePart(new THREE.BoxGeometry(0.68, 0.22, 0.4), accentMat, [0, 0.1, 0], upperChest);
+
+        // Neck & Head + Jaw + Eyes
+        const neck = new THREE.Group(); neck.position.y = 0.22; upperChest.add(neck);
+        makePart(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 10), skinMat, [0, 0.08, 0], neck);
+
+        const head = new THREE.Group(); head.position.y = 0.18; neck.add(head);
+        makePart(new THREE.SphereGeometry(0.25, 16, 16), skinMat, [0, 0.2, 0], head);
+        const jaw = new THREE.Group(); jaw.position.set(0, 0.11, 0.06); head.add(jaw);
+        makePart(new THREE.BoxGeometry(0.24, 0.11, 0.22), skinMat, [0, -0.04, 0.04], jaw);
+
+        const eyeGeo = new THREE.SphereGeometry(0.042, 8, 8);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: opts.eyeColor || 0xffffff });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat); leftEye.position.set(-0.09, 0.23, 0.21); head.add(leftEye);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat); rightEye.position.set(0.09, 0.23, 0.21); head.add(rightEye);
+
+        // Crown / Hair / Hat
+        if (opts.isBoss) {
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 7), new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0x701a75, emissiveIntensity: 0.6 }));
+          crown.position.set(0, 0.56, -0.03);
+          head.add(crown);
+        } else {
+          const hair = new THREE.Mesh(new THREE.SphereGeometry(0.265, 14, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), accentMat);
+          hair.position.set(0, 0.23, -0.02);
+          head.add(hair);
+        }
+
+        // Arms + Twist Bones + Hands & Phalanges
+        function buildArm(side) {
+          const sign = side === "L" ? -1 : 1;
+          const clavicle = new THREE.Group();
+          clavicle.position.set(sign * 0.24, 0.16, 0);
+          upperChest.add(clavicle);
+
+          const upperArm = new THREE.Group();
+          upperArm.position.set(sign * 0.16, -0.02, 0);
+          clavicle.add(upperArm);
+
+          const upperTwist = new THREE.Group();
+          upperArm.add(upperTwist);
+          makePart(new THREE.CylinderGeometry(0.095, 0.085, 0.36, 10), suitMat, [0, -0.18, 0], upperTwist);
+
+          const lowerArm = new THREE.Group();
+          lowerArm.position.set(0, -0.38, 0);
+          upperTwist.add(lowerArm);
+
+          const forearmTwist = new THREE.Group();
+          lowerArm.add(forearmTwist);
+          makePart(new THREE.CylinderGeometry(0.08, 0.068, 0.34, 10), skinMat, [0, -0.17, 0], forearmTwist);
+
+          const hand = new THREE.Group();
+          hand.position.set(0, -0.35, 0);
+          forearmTwist.add(hand);
+          makePart(new THREE.BoxGeometry(0.13, 0.12, 0.15), skinMat, [0, -0.05, 0.02], hand);
+
+          // Simplified 3-segment phalanges cluster
+          for (let f = 0; f < 3; f++) {
+            const finger = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.032), skinMat);
+            finger.position.set((f - 1) * 0.04, -0.14, 0.06);
+            hand.add(finger);
+          }
+          return { clavicle, upperArm, upperTwist, lowerArm, forearmTwist, hand };
+        }
+
+        const armL = buildArm("L");
+        const armR = buildArm("R");
+
+        // Weapon for Wingo / Staff for Lazina
+        const weapon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 1.05, 0.14),
+          new THREE.MeshStandardMaterial({ color: opts.isBoss ? 0xf472b6 : 0x7dd3fc, emissive: opts.isBoss ? 0xa21caf : 0x0284c7, emissiveIntensity: 0.7 })
+        );
+        weapon.position.set(0, -0.15, 0.45);
+        weapon.rotation.x = Math.PI / 2.4;
+        armR.hand.add(weapon);
+
+        // Legs + Knees + Ankles + Feet + Toes
+        function buildLeg(side) {
+          const sign = side === "L" ? -1 : 1;
+          const thigh = new THREE.Group();
+          thigh.position.set(sign * 0.17, -0.08, 0);
+          hips.add(thigh);
+          makePart(new THREE.CylinderGeometry(0.125, 0.1, 0.46, 10), suitMat, [0, -0.23, 0], thigh);
+
+          const shin = new THREE.Group();
+          shin.position.set(0, -0.46, 0);
+          thigh.add(shin);
+          makePart(new THREE.CylinderGeometry(0.095, 0.08, 0.44, 10), skinMat, [0, -0.22, 0], shin);
+
+          const foot = new THREE.Group();
+          foot.position.set(0, -0.44, 0.04);
+          shin.add(foot);
+          makePart(new THREE.BoxGeometry(0.16, 0.1, 0.28), accentMat, [0, -0.04, 0.04], foot);
+
+          const toes = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.11), accentMat);
+          toes.position.set(0, -0.06, 0.21);
+          foot.add(toes);
+
+          return { thigh, shin, foot, toes };
+        }
+
+        const legL = buildLeg("L");
+        const legR = buildLeg("R");
+
+        const scale = opts.scale || 1;
+        root.scale.setScalar(scale);
+        scene.add(root);
+
+        return {
+          root, hips, spine, chest, upperChest, neck, head, jaw, leftEye, rightEye,
+          armL, armR, legL, legR,
+          animPhase: Math.random() * 10,
+          attackTimer: 0
+        };
+      }
+
+      // Build Protagonist Wingo
+      playerRig = createHumanoidRig({
+        skinColor: 0xf4c29f,
+        suitColor: 0x1d4ed8,
+        accentColor: 0x38bdf8,
+        eyeColor: 0xffffff,
+        scale: 1.05
+      });
+      playerRig.root.position.set(0, 0, 12);
+
+      // Build NPCs: Father Ringo & Mother Wenga
+      ringoRig = createHumanoidRig({
+        skinColor: 0xe6b58f,
+        suitColor: 0x475569,
+        accentColor: 0xfbbf24,
+        scale: 1.12
+      });
+      ringoRig.root.position.set(-7.5, 0, 14);
+
+      wengaRig = createHumanoidRig({
+        skinColor: 0xf0be9b,
+        suitColor: 0x9d174d,
+        accentColor: 0xf472b6,
+        scale: 1.04
+      });
+      wengaRig.root.position.set(-4.5, 0, 14.5);
+
+      // Build Boss: Fairy Godmother Lazina
+      lazinaRig = createHumanoidRig({
+        skinColor: 0xe9d5ff,
+        suitColor: 0x581c87,
+        accentColor: 0xe879f9,
+        eyeColor: 0xff2a85,
+        isBoss: true,
+        scale: 1.65
+      });
+      lazinaRig.root.position.set(0, 0, -18);
+
+      function animateRig(rig, dt, moving, attacking, liftArms = 0) {
+        rig.animPhase += dt * (moving ? 9.5 : 2.6);
+        const p = rig.animPhase;
+        // Breathing & Spine multi-segment lean
+        rig.spine.rotation.x = Math.sin(p * 0.5) * 0.04 + (moving ? 0.12 : 0);
+        rig.chest.rotation.x = Math.cos(p * 0.5) * 0.03;
+        rig.jaw.rotation.x = attacking ? 0.35 : Math.max(0, Math.sin(p * 0.7) * 0.08);
+        // Clavicle Auto-Lift
+        const raise = attacking ? 1.1 : liftArms;
+        rig.armL.clavicle.rotation.z = 0.25 * raise;
+        rig.armR.clavicle.rotation.z = -0.25 * raise;
+        // Arms + Twist
+        const armSwing = moving ? Math.sin(p) * 0.65 : Math.sin(p * 0.5) * 0.08;
+        rig.armL.upperArm.rotation.x = -armSwing - raise * 0.7;
+        rig.armR.upperArm.rotation.x = attacking ? -1.45 : armSwing - raise * 0.4;
+        rig.armL.upperTwist.rotation.y = Math.sin(p) * 0.22;
+        rig.armR.forearmTwist.rotation.y = attacking ? 0.8 : -Math.sin(p) * 0.18;
+        // Legs with hinge limits
+        const legSwing = moving ? Math.sin(p) * 0.72 : 0;
+        rig.legL.thigh.rotation.x = legSwing;
+        rig.legR.thigh.rotation.x = -legSwing;
+        rig.legL.shin.rotation.x = moving ? Math.max(-1.0, -Math.abs(Math.cos(p)) * 0.85) : 0;
+        rig.legR.shin.rotation.x = moving ? Math.max(-1.0, -Math.abs(Math.sin(p)) * 0.85) : 0;
+      }
+
+      // Enemy Factory
+      function spawnEnemy(isBoss = false) {
+        const levelScale = 1 + (state.level - 1) * 0.22 + state.bossesSlain * 0.35;
+        if (isBoss) {
+          lazinaRig.root.visible = true;
+          lazinaRig.root.position.set((Math.random() - 0.5) * 14, 0, -18 - state.bossesSlain * 1.2);
+          const bossHp = Math.round(950 * levelScale);
+          enemies.push({
+            id: "boss_" + Date.now() + "_" + Math.random(),
+            name: "Fairy Godmother Lazina",
+            isBoss: true,
+            rig: lazinaRig,
+            x: lazinaRig.root.position.x,
+            z: lazinaRig.root.position.z,
+            hp: bossHp,
+            maxHp: bossHp,
+            atk: Math.round(28 * levelScale),
+            speed: 4.3,
+            attackCd: 1.6
+          });
+          return;
+        }
+
+        const kinds = ["Sleep-Deprived Wisp", "TV Glare Drone", "Homework Golem"];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        const color = kind.includes("Wisp") ? 0x818cf8 : kind.includes("Drone") ? 0x38bdf8 : 0xf97316;
+        const mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(kind.includes("Golem") ? 1.05 : 0.68, 1),
+          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.35 })
+        );
+        const angle = Math.random() * Math.PI * 2;
+        const rad = 14 + Math.random() * 16;
+        const ex = Math.cos(angle) * rad;
+        const ez = Math.sin(angle) * rad;
+        mesh.position.set(ex, window.getTerrainHeight(ex, ez) + 1.2, ez);
+        mesh.castShadow = true;
+        scene.add(mesh);
+
+        const hp = Math.round(120 * levelScale);
+        enemies.push({
+          id: "e_" + Date.now() + "_" + Math.random(),
+          name: kind,
+          isBoss: false,
+          mesh,
+          x: ex,
+          z: ez,
+          hp,
+          maxHp: hp,
+          atk: Math.round(14 * levelScale),
+          speed: 4.8 + Math.random() * 1.5,
+          attackCd: 1.2
+        });
+      }
+
+      function populateWave() {
+        const extraFromBosses = state.bossesSlain * 2;
+        const count = Math.min(22, 4 + Math.floor(state.level * 0.4) + extraFromBosses);
+        for (let i = 0; i < count; i++) spawnEnemy(false);
+        if (state.level % 2 === 1 || state.endless) {
+          spawnEnemy(true);
+        }
+      }
+
+      populateWave();
+
+      // =====================================================================
+      // 5. CONTROLS, CAMERA & COMBAT
+      // =====================================================================
+      const keys = {};
+      let yaw = 0, pitch = 0.22;
+      let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+      let footstepTimer = 0;
+
+      window.addEventListener("keydown", (e) => {
+        AudioEngine.init();
+        keys[e.code] = true;
+        if (e.code === "Space") {
+          e.preventDefault();
+          doShockwave();
+        } else if (e.code === "KeyJ") {
+          doComboAttack();
+        } else if (e.code === "KeyQ") {
+          doWakeSlash();
+        } else if (e.code === "KeyE") {
+          doPowerNap();
+        } else if (e.code === "KeyR") {
+          interactNPC();
+        } else if (e.code === "KeyV") {
+          toggleCamera();
+        }
+      });
+      window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+      canvas.addEventListener("mousedown", (e) => {
+        AudioEngine.init();
+        if (e.button === 0) {
+          isDragging = true;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          if (!state.turnBased) doComboAttack();
+        }
+      });
+      window.addEventListener("mouseup", () => { isDragging = false; });
+      window.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        yaw -= dx * 0.0055;
+        pitch = Math.max(-0.55, Math.min(1.05, pitch + dy * 0.0045));
+      });
+
+      function getNearestEnemy(maxRange = 14) {
+        let best = null, bestD = maxRange;
+        for (const e of enemies) {
+          const d = Math.hypot(e.x - playerRig.root.position.x, e.z - playerRig.root.position.z);
+          if (d < bestD) { bestD = d; best = e; }
+        }
+        return best;
+      }
+
+      function damageEnemy(enemy, dmg, knockback = 0) {
+        enemy.hp -= dmg;
+        state.hitstop = 0.035;
+        const pos = enemy.isBoss ? enemy.rig.root.position.clone().add(new THREE.Vector3(0, 2.5, 0)) : enemy.mesh.position.clone();
+        spawnDamageNumber(pos, Math.round(dmg), enemy.isBoss ? "#f472b6" : "#fde047");
+
+        if (knockback > 0 && !enemy.isBoss) {
+          const dx = enemy.x - playerRig.root.position.x;
+          const dz = enemy.z - playerRig.root.position.z;
+          const len = Math.hypot(dx, dz) || 1;
+          enemy.x += (dx / len) * knockback;
+          enemy.z += (dz / len) * knockback;
+        }
+
+        if (enemy.hp <= 0) {
+          const wasBoss = enemy.isBoss;
+          const idx = enemies.indexOf(enemy);
+          if (idx !== -1) enemies.splice(idx, 1);
+          if (enemy.mesh) scene.remove(enemy.mesh);
+          if (wasBoss) {
+            lazinaRig.root.visible = false;
+            state.bossesSlain += 1;
+            state.score += 500 * state.level;
+            gainXP(140 * state.level);
+            updateQuest("boss", 1);
+            AudioEngine.speak("Lazina", "Impossible! My Curse of Lazy cannot be broken by mere sleep!", "lazina");
+            // Spawn extra enemies on boss death as requested
+            for (let i = 0; i < 4 + Math.min(8, Math.floor(state.level * 0.25)); i++) spawnEnemy(false);
+            openVictoryDialog("BOSS DEFEATED!", "Fairy Godmother Lazina fell! Extra enemies have spawned with stronger HP. Choose Endless Game for non-stop fighting or advance to Next Level.");
+          } else {
+            state.enemiesSlain += 1;
+            state.score += 75 * state.level;
+            gainXP(35);
+            updateQuest("enemy", 1);
+          }
+          syncHighscoreRealtime();
+        }
+      }
+
+      function doComboAttack() {
+        const stats = getTotalStats();
+        const target = getNearestEnemy(6.5);
+        playerRig.attackTimer = 0.28;
+        AudioEngine.hit();
+        state.comboStep = (state.comboStep % 3) + 1;
+        const mult = state.comboStep === 3 ? 1.65 : 1.0;
+        if (target) {
+          damageEnemy(target, stats.atk * mult, state.comboStep === 3 ? 2.4 : 0.8);
+        } else {
+          showToast(`Combo ${state.comboStep}/3 — Move closer to enemies!`);
+        }
+      }
+
+      // SPACEBAR SHOCKWAVE (AoE blast + knockback to survive high-HP crowds)
+      function doShockwave() {
+        if (state.shockwaveCooldown > 0) return;
+        state.shockwaveCooldown = Math.max(1.6, state.shockwaveMaxCd - state.skills.shockwaveMastery * 0.35);
+        triggerShockwaveEffect();
+        AudioEngine.shockwaveBoom();
+        state.screenShake = 0.48;
+        AudioEngine.speak("Wingo", "Wakeful Shockwave!", "wingo");
+
+        const stats = getTotalStats();
+        const radius = 14 + state.skills.shockwaveMastery * 2.2;
+        const dmg = stats.atk * (2.6 + state.skills.shockwaveMastery * 0.55);
+
+        // Snapshot array because damageEnemy can splice
+        const snapshot = enemies.slice();
+        for (const e of snapshot) {
+          const d = Math.hypot(e.x - playerRig.root.position.x, e.z - playerRig.root.position.z);
+          if (d <= radius) {
+            damageEnemy(e, dmg, 5.2);
+          }
+        }
+      }
+
+      function doWakeSlash() {
+        if (state.skillQCd > 0 || state.mp < 20) return;
+        state.mp -= 20;
+        state.skillQCd = 3.0;
+        playerRig.attackTimer = 0.35;
+        AudioEngine.shockwaveBoom();
+        const stats = getTotalStats();
+        const snapshot = enemies.slice();
+        for (const e of snapshot) {
+          const d = Math.hypot(e.x - playerRig.root.position.x, e.z - playerRig.root.position.z);
+          if (d <= 9.5) damageEnemy(e, stats.atk * 1.9, 2.5);
+        }
+      }
+
+      function doPowerNap() {
+        if (state.skillECd > 0) return;
+        state.skillECd = 5.0;
+        const heal = Math.round(state.maxHp * 0.32 + state.skills.bloodFlow * 15);
+        state.hp = Math.min(state.maxHp, state.hp + heal);
+        state.mp = Math.min(state.maxMp, state.mp + 35);
+        state.energy = Math.min(state.maxEnergy, state.energy + 30);
+        updateQuest("nap", 1);
+        AudioEngine.levelUp();
+        spawnDamageNumber(playerRig.root.position.clone().add(new THREE.Vector3(0, 2.2, 0)), heal, "#34d399", "+HP");
+        AudioEngine.speak("Wingo", "Disciplined power nap restored my blood flow!", "wingo");
+      }
+
+      function interactNPC() {
+        const px = playerRig.root.position.x, pz = playerRig.root.position.z;
+        const dRingo = Math.hypot(px - ringoRig.root.position.x, pz - ringoRig.root.position.z);
+        const dWenga = Math.hypot(px - wengaRig.root.position.x, pz - wengaRig.root.position.z);
+        if (dRingo < 7) {
+          AudioEngine.speak("Father Ringo", "Wingo, honor your parents' sacrifice and finish Level 100!", "parent");
+          showToast("Father Ringo: +25 ATK Buff for 15s!");
+          state.baseAtk += 25;
+          setTimeout(() => { state.baseAtk = Math.max(20, state.baseAtk - 25); }, 15000);
+        } else if (dWenga < 7) {
+          AudioEngine.speak("Mother Wenga", "Sleep early, keep your corners tidy, and stay awake!", "parent");
+          state.hp = state.maxHp;
+          showToast("Mother Wenga: Full HP Restored!");
+        } else {
+          showToast("Walk near Father Ringo or Mother Wenga (SW courtyard) and press R.");
+        }
+      }
+
+      function updateQuest(kind, amount) {
+        for (const q of state.quests) {
+          if (q.kind === kind && !q.done) {
+            q.progress = Math.min(q.target, q.progress + amount);
+            if (q.progress >= q.target) {
+              q.done = true;
+              state.score += 250;
+              showToast(`Quest Complete: ${q.title}!`);
+            }
+          }
+        }
+      }
+
+      function gainXP(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpToNext) {
+          state.xp -= state.xpToNext;
+          if (state.level < 100) {
+            state.level += 1;
+            state.xpToNext = Math.round(state.xpToNext * 1.18);
+            state.sp += 1;
+            state.maxHp += 45;
+            state.maxMp += 15;
+            state.baseAtk += 6;
+            state.baseDef += 3;
+            state.hp = state.maxHp;
+            state.mp = state.maxMp;
+            AudioEngine.levelUp();
+            showToast(`LEVEL UP! Now Level ${state.level}/100 (+45 Max HP, +1 SP)`);
+          } else {
+            // Completed Level 100 -> Victory & New Game while NEVER deleting highscores!
+            recordHighscore({
+              name: "Wingo (" + CLASSES[state.classKey].name + ")",
+              score: state.score + 5000,
+              level: 100,
+              bosses: state.bossesSlain,
+              date: new Date().toLocaleDateString()
+            });
+            openVictoryDialog(
+              "LEVEL 100 MASTERED!",
+              "You conquered all 100 levels of Curse of Lazy! Your highscores are permanently saved. Starting fresh New Game..."
+            );
+            state.level = 1;
+            state.xp = 0;
+            state.sp = 1;
+            state.score = 0;
+            state.bossesSlain = 0;
+            state.hp = state.maxHp;
+            break;
+          }
+        }
+      }
+
+      function syncHighscoreRealtime() {
+        recordHighscore({
+          name: "Wingo (" + CLASSES[state.classKey].name + ")",
+          score: state.score,
+          level: state.level,
+          bosses: state.bossesSlain,
+          date: new Date().toLocaleDateString()
+        });
+      }
+
+      // Victory / Boss / Wave Dialog (allows outside click for continuous Endless combat)
+      const victoryDialog = document.getElementById("victory-dialog");
+      function openVictoryDialog(title, body) {
+        document.getElementById("dialog-title").textContent = title;
+        document.getElementById("dialog-body").textContent = body;
+        victoryDialog.classList.remove("hidden");
+        victoryDialog.classList.add("flex");
+        state.dialogOpen = true;
+      }
+      function closeVictoryDialog() {
+        victoryDialog.classList.add("hidden");
+        victoryDialog.classList.remove("flex");
+        state.dialogOpen = false;
+      }
+      victoryDialog.addEventListener("click", (e) => {
+        if (e.target === victoryDialog) {
+          // Clicking outside dialog box keeps combat continuous/non-stop in Endless Mode
+          state.endless = true;
+          closeVictoryDialog();
+          showToast("Endless Mode Active — Non-stop combat continues!");
+        }
+      });
+      document.getElementById("btn-endless").addEventListener("click", () => {
+        state.endless = true;
+        closeVictoryDialog();
+        populateWave();
+        showToast("Endless Game Started!");
+      });
+      document.getElementById("btn-next-level").addEventListener("click", () => {
+        closeVictoryDialog();
+        if (state.level < 100) state.level += 1;
+        populateWave();
+        showToast(`Advanced to Level ${state.level}!`);
+      });
+
+      // =====================================================================
+      // 6. MODALS (Inventory, Skills, 3D Rig & Class, Highscores)
+      // =====================================================================
+      const modalBackdrop = document.getElementById("modal-backdrop");
+      const modalTitle = document.getElementById("modal-title");
+      const modalBody = document.getElementById("modal-body");
+      document.getElementById("modal-close").addEventListener("click", () => modalBackdrop.classList.add("hidden"));
+
+      function openModal(title, html) {
+        modalTitle.textContent = title;
+        modalBody.innerHTML = html;
+        modalBackdrop.classList.remove("hidden");
+        modalBackdrop.classList.add("flex");
+      }
+
+      document.getElementById("open-inv").addEventListener("click", () => {
+        const rows = state.inventory.map(item => {
+          const isEq = Object.values(state.equipped).includes(item.id);
+          return `<div class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-700/70">
+            <div>
+              <div class="font-bold text-white">${item.name} <span class="text-xs text-slate-400">x${item.qty}</span></div>
+              <div class="text-xs text-slate-300">${item.desc}</div>
+            </div>
+            <button data-inv="${item.id}" class="btn-game px-3 py-1.5 text-xs font-bold ${item.type === 'heal' ? 'bg-emerald-600' : isEq ? 'bg-cyan-700' : 'bg-indigo-600'} text-white">
+              ${item.type === 'heal' ? 'Use' : isEq ? 'Equipped' : 'Equip'}
+            </button>
+          </div>`;
+        }).join("");
+        openModal("Inventory & Equipment", `<div class="space-y-2">${rows}</div>`);
+        modalBody.querySelectorAll("[data-inv]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const item = state.inventory.find(i => i.id === btn.dataset.inv);
+            if (!item) return;
+            if (item.type === "heal" && item.qty > 0) {
+              item.qty -= 1;
+              state.hp = Math.min(state.maxHp, state.hp + 90);
+              state.energy = Math.min(state.maxEnergy, state.energy + 35);
+              showToast("Used Coffee Flask!");
+            } else if (item.type === "equip") {
+              state.equipped[item.slot] = item.id;
+              showToast(`Equipped ${item.name}!`);
+            }
+            document.getElementById("open-inv").click();
+          });
+        });
+      });
+
+      document.getElementById("open-skills").addEventListener("click", () => {
+        const defs = [
+          ["sleepDiscipline", "Sleep Discipline", "+5 DEF & +30 Max HP per rank"],
+          ["shockwaveMastery", "Shockwave Mastery", "+55% Shockwave DMG & wider AoE"],
+          ["twistReflex", "Twist Reflex", "+7 ATK & faster combo strikes"],
+          ["bloodFlow", "Blood Flow", "+15 Nap Heal & stronger regeneration"]
+        ];
+        const rows = defs.map(([k, name, desc]) => `
+          <div class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/80 border border-slate-700/70">
+            <div>
+              <div class="font-bold text-purple-200">${name} (Rank ${state.skills[k]})</div>
+              <div class="text-xs text-slate-300">${desc}</div>
+            </div>
+            <button data-sk="${k}" class="btn-game px-3 py-1.5 text-xs font-bold bg-purple-600 text-white" ${state.sp <= 0 ? "disabled" : ""}>+1 SP</button>
+          </div>`).join("");
+        openModal(`Skill Tree (Available SP: ${state.sp})`, `<div class="space-y-2">${rows}</div>`);
+        modalBody.querySelectorAll("[data-sk]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            if (state.sp <= 0) return;
+            const k = btn.dataset.sk;
+            state.skills[k] += 1;
+            state.sp -= 1;
+            if (k === "sleepDiscipline") { state.maxHp += 30; state.hp += 30; }
+            document.getElementById("open-skills").click();
+          });
+        });
+      });
+
+      document.getElementById("open-rig").addEventListener("click", () => {
+        const classBtns = Object.entries(CLASSES).map(([key, c]) => `
+          <button data-cls="${key}" class="btn-game px-3 py-2 text-xs font-bold ${state.classKey === key ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-200'}">${c.name}</button>
+        `).join("");
+        openModal("3D Articulated Rig & Classes", `
+          <div class="flex flex-wrap gap-2 mb-3">${classBtns}</div>
+          <ol class="list-decimal pl-5 space-y-1.5 text-xs text-slate-300">
+            <li><b>Head, Cranium & Facial Rig:</b> Separate Jaw bone, eye rig, animated expressions, and SSS-inspired warm rim shading.</li>
+            <li><b>Neck & Clavicles:</b> Clavicle Auto-Lift raises shoulders when arms lift or cast.</li>
+            <li><b>Thorax, Ribcage & Abdomen:</b> Multi-segment Spine/Chest breathing & lean.</li>
+            <li><b>Pelvis / Hips:</b> Root transform & Center of Mass with ground snap.</li>
+            <li><b>Arms + Twist Bones:</b> UpperArmTwist & ForearmTwist prevent candy-wrapper distortion.</li>
+            <li><b>Hands & 15 Phalanges:</b> Articulated finger segments for weapon grip & spells.</li>
+            <li><b>Thighs, Knees & Shins:</b> Hinge-limited leg motion for combat & ragdoll safety.</li>
+            <li><b>Ankles, Feet & Toes:</b> Terrain-height raycast/snap with surface-specific footsteps.</li>
+          </ol>
+        `);
+        modalBody.querySelectorAll("[data-cls]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const c = CLASSES[btn.dataset.cls];
+            state.classKey = btn.dataset.cls;
+            state.maxHp = c.hp + (state.level - 1) * 45;
+            state.hp = state.maxHp;
+            state.maxMp = c.mp;
+            state.mp = c.mp;
+            state.baseAtk = c.atk + (state.level - 1) * 6;
+            state.baseDef = c.def + (state.level - 1) * 3;
+            state.speed = c.spd;
+            showToast(`Switched class to ${c.name}!`);
+            document.getElementById("open-rig").click();
+          });
+        });
+      });
+
+      document.getElementById("open-scores").addEventListener("click", () => {
+        const scores = loadHighscores();
+        const rows = scores.length
+          ? scores.map((s, i) => `<div class="flex justify-between p-2 rounded bg-slate-900/80 text-xs"><span>#${i + 1} ${s.name} • Lv.${s.level}</span><span class="text-amber-300 font-bold">${s.score} pts</span></div>`).join("")
+          : `<div class="text-xs text-slate-400">No highscores saved yet. Defeat enemies or bosses!</div>`;
+        openModal("Local Highscores (Never Deleted)", `<div class="space-y-1.5">${rows}</div>`);
+      });
+
+      // Top/Bottom button bindings
+      function toggleCamera() {
+        state.cameraMode = state.cameraMode === "third" ? "first" : "third";
+        document.getElementById("btn-cam").textContent = state.cameraMode === "third" ? "Cam: 3rd (V)" : "Cam: 1st (V)";
+      }
+      document.getElementById("btn-cam").addEventListener("click", toggleCamera);
+      document.getElementById("btn-combat-mode").addEventListener("click", () => {
+        state.turnBased = !state.turnBased;
+        document.getElementById("hud-mode-badge").textContent = state.turnBased ? "TURN-BASED" : "ACTION";
+        showToast(state.turnBased ? "Turn-Based Duel Mode enabled!" : "Real-Time Action Mode enabled!");
+      });
+      document.getElementById("btn-voice").addEventListener("click", (e) => {
+        AudioEngine.voiceEnabled = !AudioEngine.voiceEnabled;
+        e.target.textContent = AudioEngine.voiceEnabled ? "Voice: ON" : "Voice: OFF";
+      });
+      document.getElementById("btn-audio").addEventListener("click", (e) => {
+        AudioEngine.init();
+        AudioEngine.enabled = !AudioEngine.enabled;
+        e.target.textContent = AudioEngine.enabled ? "SFX: ON" : "SFX: OFF";
+      });
+      document.getElementById("act-attack").addEventListener("click", () => { AudioEngine.init(); doComboAttack(); });
+      document.getElementById("act-shockwave").addEventListener("click", () => { AudioEngine.init(); doShockwave(); });
+      document.getElementById("act-q").addEventListener("click", () => { AudioEngine.init(); doWakeSlash(); });
+      document.getElementById("act-e").addEventListener("click", () => { AudioEngine.init(); doPowerNap(); });
+      document.getElementById("act-r").addEventListener("click", () => { AudioEngine.init(); interactNPC(); });
+
+      // =====================================================================
+      // 7. MAIN LOOP, MINIMAP & HUD SYNC
+      // =====================================================================
+      const minimapCanvas = document.getElementById("minimap");
+      const mctx = minimapCanvas.getContext("2d");
+      let lastTime = performance.now();
+
+      function loop(now) {
+        requestAnimationFrame(loop);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Cooldowns & Regen
+        state.shockwaveCooldown = Math.max(0, state.shockwaveCooldown - dt);
+        state.skillQCd = Math.max(0, state.skillQCd - dt);
+        state.skillECd = Math.max(0, state.skillECd - dt);
+        const regenRate = 1.5 + state.skills.bloodFlow * 0.8;
+        state.mp = Math.min(state.maxMp, state.mp + regenRate * dt);
+        state.energy = Math.max(15, state.energy - 0.35 * dt);
+
+        if (state.hitstop > 0) {
+          state.hitstop -= dt;
+          renderer.render(scene, camera);
+          return;
+        }
+
+        // Player movement
+        let moveX = 0, moveZ = 0;
+        if (keys["KeyW"] || keys["ArrowUp"]) moveZ -= 1;
+        if (keys["KeyS"] || keys["ArrowDown"]) moveZ += 1;
+        if (keys["KeyA"] || keys["ArrowLeft"]) moveX -= 1;
+        if (keys["KeyD"] || keys["ArrowRight"]) moveX += 1;
+
+        const moving = (moveX !== 0 || moveZ !== 0);
+        const pPos = playerRig.root.position;
+        if (moving) {
+          const len = Math.hypot(moveX, moveZ);
+          moveX /= len; moveZ /= len;
+          const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw);
+          const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+          const worldDx = forwardX * moveZ + rightX * moveX;
+          const worldDz = forwardZ * moveZ + rightZ * moveX;
+
+          const nextX = Math.max(-42, Math.min(42, pPos.x + worldDx * state.speed * dt));
+          const nextZ = Math.max(-42, Math.min(42, pPos.z + worldDz * state.speed * dt));
+          pPos.x = nextX;
+          pPos.z = nextZ;
+          playerRig.root.rotation.y = Math.atan2(worldDx, worldDz);
+
+          footstepTimer -= dt;
+          if (footstepTimer <= 0) {
+            footstepTimer = 0.34;
+            AudioEngine.footstep(Math.hypot(pPos.x, pPos.z) > 26 ? "stone" : "grass");
+          }
+        }
+        pPos.y = window.getTerrainHeight(pPos.x, pPos.z);
+
+        playerRig.attackTimer = Math.max(0, playerRig.attackTimer - dt);
+        animateRig(playerRig, dt, moving, playerRig.attackTimer > 0, state.shockwaveCooldown > state.shockwaveMaxCd - 0.5 ? 1 : 0);
+        animateRig(ringoRig, dt, false, false, 0);
+        animateRig(wengaRig, dt, false, false, 0);
+
+        // Enemies AI
+        const stats = getTotalStats();
+        let activeBoss = null;
+        for (const e of enemies) {
+          const dx = pPos.x - e.x;
+          const dz = pPos.z - e.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          if (!state.turnBased && dist > 2.2) {
+            e.x += (dx / dist) * e.speed * dt;
+            e.z += (dz / dist) * e.speed * dt;
+          }
+          const ey = window.getTerrainHeight(e.x, e.z);
+          if (e.isBoss) {
+            activeBoss = e;
+            e.rig.root.position.set(e.x, ey, e.z);
+            e.rig.root.rotation.y = Math.atan2(dx, dz);
+            animateRig(e.rig, dt, dist > 2.5, e.attackCd < 0.25, 0.45);
+          } else {
+            e.mesh.position.set(e.x, ey + 1.2 + Math.sin(now * 0.004 + e.x) * 0.25, e.z);
+            e.mesh.rotation.y += dt * 1.6;
+          }
+
+          if (!state.turnBased && dist < 3.4) {
+            e.attackCd -= dt;
+            if (e.attackCd <= 0) {
+              e.attackCd = e.isBoss ? 1.5 : 1.7;
+              const taken = Math.max(3, e.atk - stats.def * 0.45);
+              state.hp -= taken;
+              spawnDamageNumber(pPos.clone().add(new THREE.Vector3(0, 2.2, 0)), Math.round(taken), "#fb7185");
+              if (state.hp <= 0) {
+                // Respawn with 50/50 blood-flow lesson; highscores are untouched
+                state.hp = state.maxHp;
+                pPos.set(0, window.getTerrainHeight(0, 12), 12);
+                showToast("Curse triggered! Respawned at Courtyard (Highscores kept).");
+                AudioEngine.speak("Lazina", "Your 50/50 blood flow faltered! Discipline yourself!", "lazina");
+              }
+            }
+          }
+        }
+
+        // Auto-spawn wave if all enemies cleared in Endless Mode
+        if (enemies.length === 0) {
+          populateWave();
+        }
+
+        // Camera positioning (3rd person or 1st person + shake)
+        state.screenShake = Math.max(0, state.screenShake - dt);
+        const shakeX = (Math.random() - 0.5) * state.screenShake * 1.4;
+        const shakeY = (Math.random() - 0.5) * state.screenShake * 1.4;
+        if (state.cameraMode === "first") {
+          playerRig.root.visible = false;
+          camera.position.set(pPos.x + shakeX, pPos.y + 1.85 + shakeY, pPos.z);
+          camera.lookAt(pPos.x - Math.sin(yaw) * 10, pPos.y + 1.85 - Math.sin(pitch) * 10, pPos.z - Math.cos(yaw) * 10);
+        } else {
+          playerRig.root.visible = true;
+          const dist = 8.2;
+          const cx = pPos.x + Math.sin(yaw) * dist + shakeX;
+          const cz = pPos.z + Math.cos(yaw) * dist + shakeZ(yaw, shakeY);
+          const cy = pPos.y + 3.8 + pitch * 3.5 + shakeY;
+          camera.position.set(cx, cy, cz);
+          camera.lookAt(pPos.x, pPos.y + 1.5, pPos.z);
+        }
+
+        renderer.render(scene, camera);
+
+        // HUD Update
+        document.getElementById("hud-class-level").textContent = `Wingo • Lv.${state.level} ${CLASSES[state.classKey].name}`;
+        document.getElementById("hud-score").textContent = `Score: ${state.score}`;
+        document.getElementById("hud-hp-text").textContent = `${Math.max(0, Math.round(state.hp))}/${state.maxHp}`;
+        document.getElementById("hud-hp-bar").style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+        document.getElementById("hud-mp-text").textContent = `${Math.round(state.mp)}/${state.maxMp}`;
+        document.getElementById("hud-mp-bar").style.width = `${(state.mp / state.maxMp) * 100}%`;
+        document.getElementById("hud-en-text").textContent = `${Math.round(state.energy)}/${state.maxEnergy}`;
+        document.getElementById("hud-en-bar").style.width = `${(state.energy / state.maxEnergy) * 100}%`;
+        document.getElementById("hud-xp-text").textContent = `${state.xp}/${state.xpToNext}`;
+        document.getElementById("hud-xp-bar").style.width = `${Math.min(100, (state.xp / state.xpToNext) * 100)}%`;
+        document.getElementById("hud-sp").textContent = state.sp;
+        document.getElementById("hud-level-cap").textContent = state.level;
+        document.getElementById("hud-endless-tag").textContent = state.endless ? "ENDLESS" : "Standard";
+        document.getElementById("hud-wave-info").textContent = `Enemies Alive: ${enemies.length} • Bosses Slain: ${state.bossesSlain}`;
+        document.getElementById("cd-shock").textContent = state.shockwaveCooldown > 0 ? `${state.shockwaveCooldown.toFixed(1)}s` : "READY";
+
+        const bossWrap = document.getElementById("boss-hp-wrap");
+        if (activeBoss) {
+          bossWrap.classList.remove("hidden");
+          document.getElementById("boss-hp-text").textContent = `${Math.max(0, Math.round(activeBoss.hp))}/${activeBoss.maxHp}`;
+          document.getElementById("boss-hp-bar").style.width = `${Math.max(0, (activeBoss.hp / activeBoss.maxHp) * 100)}%`;
+        } else {
+          bossWrap.classList.add("hidden");
+        }
+
+        // Quests
+        document.getElementById("quest-list").innerHTML = state.quests.map(q =>
+          `<div class="${q.done ? 'line-through text-emerald-300' : ''}">• ${q.title} (${q.progress}/${q.target})</div>`
+        ).join("");
+
+        // Minimap
+        mctx.clearRect(0, 0, 116, 116);
+        mctx.strokeStyle = "rgba(56,189,248,0.35)";
+        mctx.beginPath(); mctx.arc(58, 58, 48, 0, Math.PI * 2); mctx.stroke();
+        const scaleM = 1.25;
+        for (const e of enemies) {
+          mctx.fillStyle = e.isBoss ? "#f472b6" : "#fb7185";
+          mctx.beginPath();
+          mctx.arc(58 + e.x * scaleM, 58 + e.z * scaleM, e.isBoss ? 4.5 : 2.5, 0, Math.PI * 2);
+          mctx.fill();
+        }
+        mctx.fillStyle = "#38bdf8";
+        mctx.beginPath();
+        mctx.arc(58 + pPos.x * scaleM, 58 + pPos.z * scaleM, 3.8, 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      function shakeZ(yaw, sy) { return sy * 0.15; }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      requestAnimationFrame(loop);
+    } else {
+      showToast("Three.js CDN unavailable — check network connection.");
+    }
+  })();
+  </script>
+</body>
+</html>
